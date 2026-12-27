@@ -35,10 +35,49 @@ test("unknown language and colour use grey, and release tags stay plain text", (
   assert.match(svg, /v1&lt;&amp;&gt;/);
 });
 
+/** A past record outside the window must not suppress the visible merge leader. */
+test("the bracket ranks only visible months and stays off phones", () => {
+  const data = sample();
+  const options = { theme: "dark", at: 16 };
+  const plain = hero(data, options);
+  const phone = hero(data, { ...options, phone: true });
+  assert.ok(!plain.includes("merged in"));
+  data.mergedByMonth = { "2025-09": 300, "2026-08": 181, "2026-09": 218 };
+  const marked = hero(data, options);
+  assert.ok(marked.includes(">218</text>") && marked.includes(">PRs merged in September</text>"));
+  checkLabels(marked);
+  assert.ok(hero(data, { ...options, phone: true }) === phone);
+  for (const key of ["2026-01", "2026-12"]) {
+    // At the left edge the guide occupies the caption space. At the right it runs off the page.
+    data.mergedByMonth = { [key]: 250, "2026-09": 218 };
+    assert.equal(facts(data).mostMerged.key, key);
+    assert.ok(hero(data, options) === plain);
+  }
+});
+
+/** Repeated quantiles must not divide by zero or push a sparse calendar beyond its scale. */
+test("empty and single-day activity have bounded heights", () => {
+  const data = states.empty();
+  for (const count of [0, 1]) {
+    data.days.at(-1)[2] = data.total = count;
+    const f = facts(data);
+    assert.equal(f.height(0), 0);
+    if (count) assert.ok(f.height(count) > 0 && f.height(count) <= 1);
+    for (const theme of ["dark", "light"]) for (const phone of [true, false]) {
+      for (const draw of [hero, stats]) {
+        const svg = draw(data, { theme, phone, at: 16 });
+        assert.ok(!/NaN|undefined|Infinity/.test(svg));
+        checkLabels(svg);
+      }
+    }
+  }
+});
+
 /** All theme and size variants must survive sparse or oversized data. */
 for (const [name, make] of Object.entries(states)) {
   test(name + " draws all eight pictures", () => {
     const data = make();
+    if (data.merged) data.mergedByMonth = { "2026-09": 218 };
     for (const theme of ["dark", "light"]) for (const phone of [true, false]) {
       const options = { theme, phone, at: 16 };
       const calendar = hero(data, options);
@@ -50,6 +89,10 @@ for (const [name, make] of Object.entries(states)) {
         checkLabels(svg);
       }
       assert.match(cards, phone ? /Last 14 days/ : /Last 30 days/);
+      if (!phone) {
+        assert.ok(calendar.includes("1 column = 1 day, taller = more."));
+        assert.ok(calendar.includes("Under each month is its total."));
+      }
       if (name === "public") assert.doesNotMatch(calendar, / private<\/text>/);
       if (name === "january") assert.match(calendar, /January 2027/);
       if (name === "august") assert.match(calendar, /my longest yet/);

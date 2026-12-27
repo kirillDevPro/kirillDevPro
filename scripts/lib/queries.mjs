@@ -25,7 +25,7 @@ export const pulls = `query($after: String) {
   user(login: "kirillDevPro") {
     pullRequests(states: MERGED, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
       nodes {
-        createdAt additions deletions
+        createdAt mergedAt additions deletions
         repository { visibility nameWithOwner stargazerCount primaryLanguage { name color } }
       }
       ${page}

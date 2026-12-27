@@ -1,7 +1,7 @@
 /** Contribution headline, animated calendar and summary tiles. */
 import { FALL, LOOP, STEP, TAN, THEMES } from "./theme.mjs";
 import { beginPicture, css, pct, wave } from "./animation.mjs";
-import { box, day, fmt, level, mix, n, plural, svg, text } from "./svg.mjs";
+import { beginFaces, box, day, faceDefs, fmt, mix, n, plural, svg, text } from "./svg.mjs";
 import { facts } from "./facts.mjs";
 
 /** Project a range of weeks into screen coordinates. */
@@ -32,7 +32,10 @@ function drawPlane(f, t, { at, u, from, to, days }, high, k) {
     out += wave(w * STEP, week.map((d) => {
       const [a, b] = at(w, d.weekday);
       const hw = u * 0.84;
-      return box(a + u, b + hw * TAN, hw, Math.max(3, high * Math.sqrt(d.count / f.peak)), t.levels[level(d.count)], t);
+      const peak = d === f.best;
+      const color = peak ? t.peak.top : t.levels[f.level(d.count)];
+      return box(a + u, b + hw * TAN, hw, Math.max(3, high * f.height(d.count)), color, t,
+        peak ? { faces: t.peak.faces } : {});
     }).join(""));
   }
   return out;
@@ -111,7 +114,7 @@ function headline(data, f, t, { x, y, k, w, room, monthX = x, monthY = y + 196 *
 function callout(t, { x, y, to, big, small, anchor, k, off = 16 * k, crowded = false }) {
   const dx = anchor === "end" ? -off : off;
   // the halo keeps the words readable where columns still stand behind them
-  return `<g class="c"><path d="M${n(x)} ${n(y)}V${n(to)}" stroke="${t.dim}" stroke-width="${2 * k}"/><circle cx="${n(x)}" cy="${n(to)}" r="${5.5 * k}" fill="${t.text}" stroke="${t.panel}" stroke-width="${2.5 * k}"/><g paint-order="stroke" stroke="${t.page}" stroke-width="${(crowded ? 10 : 6) * k}" stroke-linejoin="round">${text(x + dx, y + 32 * k, big, { size: 42 * k, weight: 700, fill: t.text, anchor })}${text(x + dx, y + 62 * k, small, { size: 22 * k, fill: crowded ? t.text : t.dim, anchor })}</g></g>`;
+  return `<g class="c"><path d="M${n(x)} ${n(y)}V${n(to)}" stroke="${t.dim}" stroke-width="${2 * k}"/><circle cx="${n(x)}" cy="${n(to)}" r="${5.5 * k}" fill="${t.text}" stroke="${t.panel}" stroke-width="${2.5 * k}"/><g paint-order="stroke" stroke="${t.page}" stroke-width="${(crowded ? 10 : 6) * k}" stroke-linejoin="round">${text(x + dx, y + 32 * k, big, { size: 42 * k, weight: 700, fill: t.text, anchor })}${text(x + dx, y + 62 * k, small, { size: 22 * k, fill: t.text, anchor })}</g></g>`;
 }
 
 /** Test whether two rectangles have overlapping interiors. */
@@ -146,35 +149,51 @@ function place(f, p, d, { u, high, k, big, small, width, minY, busy, must }) {
   return { x, y: best.y, to, big, small, anchor: best.anchor, k, off: best.off, crowded: best.over > 0 };
 }
 
-/** Lay out the four summary statistics in two columns. */
+/** Draw four summary values with separate caption and detail lines in two columns. */
 function tiles(data, f, t, { x, y, w, k, gap }) {
   const items = [
-    [fmt(f.active.length), `active days, ${Math.floor((f.active.length / f.days.length) * 100)}% of the year`, t.text],
-    [fmt(Math.round(f.total / (f.active.length || 1))), "contributions per active day", t.green],
-    [plural(f.current, "day"), f.record ? "streak, my longest yet" : f.current ? "streak, still running" : "streak right now", t.text],
-    [fmt(data.project.releases), "MoonTerminal releases", t.purple],
+    [fmt(f.active.length), "active days,", `${Math.floor((f.active.length / f.days.length) * 100)}% of the year`, t.text],
+    [fmt(Math.round(f.total / (f.active.length || 1))), "contributions", "per active day", t.green],
+    [plural(f.current, "day"), "streak,", f.record ? "my longest yet" : f.current ? "still running" : "right now", t.text],
+    [fmt(data.project.releases), "releases", "of MoonTerminal", t.purple],
   ];
   const cw = (w - gap) / 2;
-  return items.map(([big, small, fill], i) => {
-    const a = x + (i % 2) * (cw + gap), b = y + Math.floor(i / 2) * 128 * k;
-    return `<path d="M${n(a)} ${n(b)}h${n(cw)}" stroke="${t.border}" stroke-width="${1.5 * k}"/>${text(a, b + 58 * k, big, { size: 48 * k, weight: 700, fill })}${text(a, b + 92 * k, small, { size: 21 * k, fill: t.dim })}`;
+  return items.map(([big, caption, detail, fill], i) => {
+    const a = x + (i % 2) * (cw + gap), b = y + Math.floor(i / 2) * 146 * k;
+    return `<path d="M${n(a)} ${n(b)}h${n(cw)}" stroke="${t.border}" stroke-width="${1.5 * k}"/>` +
+      text(a, b + 58 * k, big, { size: 48 * k, weight: 700, fill }) +
+      text(a, b + 90 * k, caption, { size: 21 * k, fill: t.text }) +
+      text(a, b + 116 * k, detail, { size: 21 * k, fill: t.dim });
   }).join("");
+}
+
+/** Mark the month with the most merged requests on the front edge, when there is room for the words. */
+function bracket(m, t, p, busy, k) {
+  if (!m) return "";
+  const [a, b] = [p.at(m.week + 0.3, 7), p.at(m.last + 0.7, 7)].map(([x, y]) => [x + 5 * k, y + 13 * k]);
+  const x = a[0] + 12 * k, y = a[1] - 12 * k * TAN;
+  const words = [fmt(m.merged), `${m.merged === 1 ? "PR" : "PRs"} merged in ${m.full}`];
+  const tx = x + 62 * k, ty = y + 84 * k;
+  const width = Math.max(words[0].length * 42 * 0.62, words[1].length * 22 * 0.52);
+  const box = [tx - 6, ty - 34 * k, tx + width * k, ty + 34 * k];
+  if (box[2] > 1270 || busy.some((v) => hits(box, v))) return "";
+  return `<g class="c" fill="none" stroke="${t.purple}"><path d="M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}" stroke-width="${4 * k}"/><path d="M${n(x)} ${n(y)}V${n(ty - 12 * k)}H${n(tx - 12 * k)}" stroke-width="${2 * k}"/></g><g class="c">${text(tx, ty, words[0], { size: 42 * k, weight: 700, fill: t.purple })}${text(tx, ty + 30 * k, words[1], { size: 22 * k, fill: t.text })}</g>`;
 }
 
 /** Return the projected centre of a day's top face. */
 const topOf = (f, p, d, u, high) => {
   const [a, b] = p.at(d.week, d.weekday);
-  return [a + u, b - high * Math.sqrt(d.count / f.peak)];
+  return [a + u, b - high * f.height(d.count)];
 };
 
 /** Split the phone calendar near midyear and arrange labels before drawing any bars. */
 export function phoneLayout(f) {
-  const high = 175;
+  const high = 215;
   // two halves, cut at the start of the month nearest to the middle
   const cut = f.months.slice(1).reduce((a, m) => (Math.abs(m.week - f.weeks / 2) < Math.abs(a.week - f.weeks / 2) ? m : a)).key;
   const halves = [f.days.filter((d) => d.date.slice(0, 7) < cut), f.days.filter((d) => d.date.slice(0, 7) >= cut)];
   const u = 676 / (7 + Math.max(...halves.map((x) => x.at(-1).week - x[0].week + 1)));
-  const planes = halves.map((days, i) => plane({ x0: 22, y0: [850, 1470][i], u, days }));
+  const planes = halves.map((days, i) => plane({ x0: 22, y0: [880, 1540][i], u, days }));
   const labels = planes.map(p => monthLabels(f, p, { size: 25, k: 1.1, right: 714 }));
   const busy = [...labels.flatMap(v => v.boxes), [0, 0, 720, 310], [0, 310, 315, 535]];
   const record = f.best.count ? place(f, planes.find(p => p.days.includes(f.best)), f.best, {
@@ -187,6 +206,7 @@ export function phoneLayout(f) {
 /** Return a complete calendar picture for the chosen theme and size. */
 export function hero(data, { theme, phone = false, at }) {
   beginPicture();
+  beginFaces();
   const t = THEMES[theme], f = facts(data);
   const defs = `<defs><linearGradient id="glow" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${t.glow}" stop-opacity=".5"/><stop offset="1" stop-color="${t.glow}" stop-opacity="0"/></linearGradient></defs>`;
   const title = `${data.name}: ${fmt(f.total)} GitHub contributions in the last year, as a 3D calendar`;
@@ -194,9 +214,9 @@ export function hero(data, { theme, phone = false, at }) {
   let body, frames, w, h;
 
   if (!phone) {
-    [w, h] = [1280, 976];
-    const u = 1212 / (f.weeks + 7), high = 190, k = 1;
-    const p = plane({ x0: 33, y0: 797, u, days: f.days });
+    [w, h] = [1280, 1040];
+    const u = 1212 / (f.weeks + 7), high = 240, k = 1;
+    const p = plane({ x0: 33, y0: 845, u, days: f.days });
     const head = headline(data, f, t, { x: 50, y: 124, k, w: 392, room: 560 });
     body = head.out + drawPlane(f, t, p, high, k) + sweep(t, p, { k, id: "w" });
     const labels = monthLabels(f, p, { size: 20, k, right: 1274 });
@@ -212,18 +232,20 @@ export function hero(data, { theme, phone = false, at }) {
       const streak = place(f, p, pool.reduce((x, y) => (y.count > x.count ? y : x)), { ...spot, big: plural(f.longest.length, "day"), small: `in a row, ${day(f.longest.from.date)} – ${day(f.longest.to.date)}` });
       if (streak) body += callout(t, streak);
     }
-    body += drawLabels(f, t, labels) + tiles(data, f, t, { x: 690, y: 690, w: 556, k, gap: 30 }) +
-      text(330, 893, "1 column = 1 day, taller = more.", { size: 20, fill: t.dim }) + text(330, 920, "Under each month is its total.", { size: 20, fill: t.dim });
+    busy.push([690, 716, 1246, 1000], [320, 925, 640, 990]);
+    body += drawLabels(f, t, labels) + bracket(f.mostMerged, t, p, busy, k) +
+      tiles(data, f, t, { x: 690, y: 722, w: 556, k, gap: 30 }) +
+      text(330, 953, "1 column = 1 day, taller = more.", { size: 20, fill: t.dim }) + text(330, 980, "Under each month is its total.", { size: 20, fill: t.dim });
     frames = head.frames;
   } else {
-    [w, h] = [720, 1910];
+    [w, h] = [720, 2060];
     const k = 1.25;
     const { high, planes, labels, record } = phoneLayout(f);
     const head = headline(data, f, t, { x: 28, y: 150, k, w: 664 });
     body = head.out + planes.map((p, i) => drawPlane(f, t, p, high, k) + sweep(t, p, { k, id: `w${i}` })).join("");
     if (record) body += callout(t, record);
-    body += labels.map((v) => drawLabels(f, t, v)).join("") + tiles(data, f, t, { x: 28, y: 1640, w: 664, k: 1.2, gap: 28 });
+    body += labels.map((v) => drawLabels(f, t, v)).join("") + tiles(data, f, t, { x: 28, y: 1720, w: 664, k: 1.2, gap: 28 });
     frames = head.frames;
   }
-  return svg(w, h, title, desc, css(at, frames), defs + (phone ? body : `<g transform="translate(0 24)">${body}</g>`));
+  return svg(w, h, title, desc, css(at, frames), defs + faceDefs() + (phone ? body : `<g transform="translate(0 24)">${body}</g>`));
 }

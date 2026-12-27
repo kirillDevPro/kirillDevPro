@@ -1,7 +1,7 @@
 /** The eight statistics cards and their desktop and phone layouts. */
 import { CANDLES, MONTHS, P, STAR, TAN, THEMES } from "./theme.mjs";
 import { beginPicture, css, wave } from "./animation.mjs";
-import { box, compact, fmt, level, n, plural, text, svg } from "./svg.mjs";
+import { beginFaces, box, compact, faceDefs, fmt, n, plural, text, svg } from "./svg.mjs";
 import { facts } from "./facts.mjs";
 
 /** Compare completed years until the current year is at least ten percent ahead. */
@@ -155,7 +155,7 @@ function recentCard(data, f, t, w, h) {
   let out = text(P, 44, `Last ${days.length} days`, { size: 22, weight: 600, fill: t.text }) + text(P - 3, 122, fmt(total), { size: 76, weight: 800, fill: t.green }) + text(P, 158, "contributions", { size: 21, fill: t.text }) + text(P, 188, `${fmt(Math.round(total / days.length))} a day on average`, { size: 21, fill: t.dim });
   days.forEach((d, i) => {
     const x = x0 + step * (i + 0.5), bh = d.count ? Math.max(3, high * (d.count / max)) : 0, hit = i === top;
-    out += wave(4.6 + i * 0.06, box(x, h - 78, hw, bh, d.count ? (hit ? t.levels[4] : t.levels[Math.min(3, level(d.count))]) : t.tile, t) + (hit ? text(x, h - 78 - bh - hw * TAN * 2 - 10, fmt(d.count), { size: 21, weight: 700, fill: t.green, anchor: "middle", cls: "f" }) : ""));
+    out += wave(4.6 + i * 0.06, box(x, h - 78, hw, bh, d.count ? (hit ? t.levels[4] : t.levels[Math.min(3, f.level(d.count))]) : t.tile, t) + (hit ? text(x, h - 78 - bh - hw * TAN * 2 - 10, fmt(d.count), { size: 21, weight: 700, fill: t.green, anchor: "middle", cls: "f" }) : ""));
     out += text(x, h - 50, +d.date.slice(8), { size: 20, weight: i === days.length - 1 ? 700 : 400, fill: i === days.length - 1 ? t.text : t.dim, anchor: "middle" });
     if (d.date.endsWith("-01") || (!i && !days.slice(1, 3).some((o) => o.date.endsWith("-01")))) out += text(x, h - 26, MONTHS[+d.date.slice(5, 7) - 1].slice(0, 3), { size: 20, weight: 600, fill: t.text, anchor: "middle" });
   });
@@ -165,6 +165,7 @@ function recentCard(data, f, t, w, h) {
 /** Return the complete card grid for one viewport and theme. */
 export function stats(data, { theme, phone = false, at }) {
   beginPicture();
+  beginFaces();
   const t = THEMES[theme], f = facts(data);
   const wide = [
     [yearCard, 0, 0, 760, 420], [projectCard, 782, 0, 498, 420],
@@ -178,5 +179,5 @@ export function stats(data, { theme, phone = false, at }) {
   const k = phone ? 1.25 : 1, W = phone ? 720 : 1280, H = Math.ceil((phone ? y - 18 : 1748) * k);
   const body = cards.map(([fn, x, cy, w, h], i) => `<g transform="translate(${n(x * k)} ${n(cy * k)})${k !== 1 ? `scale(${k})` : ""}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="10" fill="none" stroke="${t.border}" stroke-width="1.5"/>${`<rect class="q" style="--d:${n(i * 1.1 + 0.4)}s" opacity="0" x="1" y="1" width="${w - 2}" height="${h - 2}" rx="10" fill="none" stroke="${t.green}" stroke-width="2"/>`}${fn(data, f, t, w, h)}</g>`).join("\n");
   const desc = `Contributions by year: ${data.years.map((v) => `${v.year} ${fmt(v.total)}`).join(", ")}. Merged pull requests by the main language of the repository: ${data.langs.map((l) => `${l.lang} ${l.merged}`).join(", ")}. ${fmt(data.merged)} pull requests merged into ${data.repos.length} projects. MoonTerminal: ${fmt(data.project.downloads)} downloads.`;
-  return svg(W, H, `${data.name}: my work in numbers`, desc, css(at), body);
+  return svg(W, H, `${data.name}: my work in numbers`, desc, css(at), faceDefs() + body);
 }

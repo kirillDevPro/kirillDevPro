@@ -1,7 +1,10 @@
 /** Collect a public profile snapshot without storing raw API responses. */
 import * as queries from "./queries.mjs";
 
-const clock = new Intl.DateTimeFormat("en", { timeZone: "CET", hour: "2-digit", hourCycle: "h23" });
+const timeZone = "CET";
+const clock = new Intl.DateTimeFormat("en", { timeZone, hour: "2-digit", hourCycle: "h23" });
+// Swedish year-month formatting uses the calendar's YYYY-MM keys.
+const mergeMonth = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit" });
 
 /** Build a query function that rejects failed or partial responses without logging their contents. */
 export function graphql(token, request = fetch) {
@@ -50,9 +53,10 @@ async function calendar(query) {
   return { generated, days, private: restrictedContributionsCount, total: contributionCalendar.totalContributions, years };
 }
 
-/** Group public merges by repository, primary language and local opening hour. */
+/** Group public PRs by repository, language, local opening hour and local merge month. */
 async function pullRequests(query) {
   const repos = new Map(), langs = new Map(), hours = Array(24).fill(0);
+  const mergedByMonth = {};
   let merged = 0, additions = 0, deletions = 0;
   const pulls = pages(async after => (await query(queries.pulls, { after })).user.pullRequests);
   for await (const pr of pulls) {
@@ -64,11 +68,14 @@ async function pullRequests(query) {
     repos.get(repo).merged++;
     langs.get(lang).merged++;
     hours[Number(clock.format(new Date(pr.createdAt)))]++;
+    if (!pr.mergedAt) throw new Error("Missing GitHub merge date");
+    const month = mergeMonth.format(new Date(pr.mergedAt));
+    mergedByMonth[month] = (mergedByMonth[month] ?? 0) + 1;
     merged++;
     additions += pr.additions;
     deletions += pr.deletions;
   }
-  return { merged, additions, deletions, repos: ranked(repos), langs: ranked(langs), hours };
+  return { merged, mergedByMonth, additions, deletions, repos: ranked(repos), langs: ranked(langs), hours };
 }
 
 /** Sort groups by merge count, preserving first appearance for ties. */

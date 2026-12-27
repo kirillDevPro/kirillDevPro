@@ -8,10 +8,10 @@ function page(nodes, endCursor = null) {
   return { nodes, pageInfo: { hasNextPage: !!endCursor, endCursor } };
 }
 
-/** Return a real-shaped PR with a repository of the specified visibility. */
-function pr(visibility, name, language, createdAt = "2026-07-01T22:30:00Z") {
+/** Return a PR whose merge can fall in a later local month than its opening. */
+function pr(visibility, name, language, createdAt = "2026-07-01T22:30:00Z", mergedAt = "2026-07-31T22:30:00Z") {
   return {
-    createdAt, additions: 3, deletions: 1,
+    createdAt, mergedAt, additions: 3, deletions: 1,
     repository: { visibility, nameWithOwner: "org/" + name, stargazerCount: 7, primaryLanguage: language },
   };
 }
@@ -36,9 +36,10 @@ function fixture(query, { after, from }) {
   }
   if (query.includes("pullRequests")) {
     assert.match(query, /states: *\[?MERGED/);
+    assert.match(query, /\bmergedAt\b/);
     const secret = { name: "hidden", color: "#badbad" };
     return { user: { pullRequests: after ? page([
-      pr("PUBLIC", "view", null, "2026-01-01T22:30:00Z"),
+      pr("PUBLIC", "view", null, "2026-01-01T22:30:00Z", "2026-01-31T22:30:00Z"),
       pr("PUBLIC", "view", null),
     ]) : page([
       pr("PRIVATE", "hidden", secret), pr("INTERNAL", "hidden", secret),
@@ -70,6 +71,8 @@ test("only explicitly public repositories and published releases enter the snaps
   assert.equal(data.additions, 9);
   assert.equal(data.deletions, 3);
   assert.equal(data.merged, 3);
+  // 22:30 UTC is still January in winter, but already August at the end of July.
+  assert.deepEqual(data.mergedByMonth, { "2026-01": 1, "2026-08": 2 });
   assert.equal(data.hours[0], 2);
   assert.equal(data.hours[23], 1);
   assert.equal(data.hours.reduce((a, b) => a + b), 3);
@@ -113,6 +116,7 @@ test("merged requests continue past one thousand", async () => {
     return { user: { pullRequests } };
   });
   assert.equal(data.merged, 1001);
+  assert.deepEqual(data.mergedByMonth, { "2026-08": 1001 });
   assert.equal(data.repos[0].merged, 1001);
   assert.equal(data.langs[0].merged, 1001);
 });
