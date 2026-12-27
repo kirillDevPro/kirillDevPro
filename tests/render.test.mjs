@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sample, states } from "./fixtures/states.mjs";
 import { facts } from "../scripts/lib/facts.mjs";
-import { hero, phoneLayout } from "../scripts/lib/hero.mjs";
+import { desktopLayout, hero, phoneLayout } from "../scripts/lib/hero.mjs";
+import { THEMES } from "../scripts/lib/theme.mjs";
 import { stats } from "../scripts/lib/cards.mjs";
 import { compact } from "../scripts/lib/svg.mjs";
 import { checkBracket, checkLabels } from "./labels.mjs";
@@ -87,16 +88,62 @@ test("the bracket fits every eligible month in all fixture layouts", () => {
   for (const make of Object.values(states)) checkWinners(make(), 1234);
 });
 
-/** Slow because each partial month and weekday alignment needs its own rendered leader. */
-test("the bracket clears the front edge over 365 daily windows", () => {
+/** Yield successive GitHub calendars, keeping the opening Sunday through Saturday. */
+function* windows(start, length, daily) {
   const data = sample();
-  const recent = data.days.slice(-21).map(d => d[2]);
-  for (let i = 0; i < 365; i++) {
-    const date = new Date(Date.UTC(2026, 11, 28 + i));
-    data.days.shift();
+  const history = data.days.map(d => d[2]), recent = history.slice(-21);
+  const first = new Date(start);
+  const back = 364 + first.getUTCDay();
+  data.days = [];
+  for (let i = 0; i < back + length; i++) {
+    const date = new Date(first.getTime() + (i - back) * 864e5);
     data.generated = date.toISOString().slice(0, 10);
-    data.days.push([data.generated, date.getUTCDay(), recent[i % recent.length]]);
-    checkWinners(data, i % 2 ? 218 : 1234);
+    const count = daily ?? history[i] ?? recent[(i - history.length) % recent.length];
+    data.days.push([data.generated, date.getUTCDay(), count]);
+    if (i < back) continue;
+    if (data.days.length > 371) data.days.splice(0, 7);
+    assert.equal(data.days[0][1], 0);
+    assert.equal(data.days.length, 365 + date.getUTCDay());
+    yield data;
+  }
+}
+
+/** Slow because each partial month and weekday alignment needs its own rendered leader. */
+test("the bracket clears the front edge over 365 GitHub windows", () => {
+  let i = 0;
+  for (const data of windows("2026-12-28", 365)) {
+    // Reuse the day's columns and labels while still checking every winner against them.
+    const f = facts(data), layout = desktopLayout(data, f, THEMES.dark);
+    const count = i++ % 2 ? 218 : 1234;
+    for (const month of f.months.slice(2)) {
+      data.mergedByMonth = { [month.key]: count };
+      checkBracket(layout.draw(facts(data).mostMerged), month, count);
+    }
+  }
+});
+
+/** A short count must still reach a clear caption when the third month wins near the guide. */
+for (const [start, winner] of [
+  ["2028-10-29", "2027-12"], ["2029-12-30", "2029-02"], ["2030-09-29", "2029-11"],
+  ["2030-12-29", "2030-02"], ["2029-10-07", "2028-12"],
+]) {
+  test("third month bracket clears labels and streak tile for the week of " + start, () => {
+    for (const data of windows(start, 7, 200)) {
+      data.mergedByMonth = { [winner]: 218 };
+      const month = facts(data).months[2];
+      assert.equal(month.key, winner);
+      checkBracket(hero(data, { theme: "dark", at: 16 }), month, 218);
+    }
+  });
+}
+
+/** Keeping both equally long months obscures the year suffix with the next five-digit total. */
+test("phone labels keep the later month on a tie", () => {
+  for (const [start, length, kept] of [["2027-08-01", 7, "Sep"], ["2028-05-01", 6, "Jun"]]) {
+    for (const data of windows(start, length, 1300)) {
+      const labels = checkLabels(hero(data, { theme: "dark", phone: true, at: 16 }));
+      assert.ok(labels.some(label => label.value === kept));
+    }
   }
 });
 

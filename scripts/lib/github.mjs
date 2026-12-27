@@ -34,7 +34,7 @@ async function* pages(load) {
   } while (after);
 }
 
-/** Return the rolling calendar and one daily sum for each account year. */
+/** Sum each account year using the headline snapshot for every date it shows. */
 async function calendar(query) {
   const { user } = await query(queries.profile, {});
   const { restrictedContributionsCount, contributionCalendar } = user.contributionsCollection;
@@ -47,7 +47,17 @@ async function calendar(query) {
     const end = year === current ? generated : `${year}-12-31`;
     const result = await query(queries.year, { from: `${year}-01-01T00:00:00Z`, to: end + "T23:59:59Z" });
     const { weeks } = result.user.contributionsCollection.contributionCalendar;
-    const counts = weeks.flatMap(w => w.contributionDays.map(d => d.contributionCount));
+    // Contributions can change between requests. Even a visible zero wins.
+    const byDate = new Map();
+    for (const { contributionDays } of weeks) {
+      for (const { date, contributionCount } of contributionDays) {
+        if (date.startsWith(`${year}-`)) byDate.set(date, contributionCount);
+      }
+    }
+    for (const [date, , count] of days) {
+      if (date.startsWith(`${year}-`)) byDate.set(date, count);
+    }
+    const counts = [...byDate.values()];
     years.push({ year, total: counts.reduce((a, b) => a + b, 0), active: counts.filter(Boolean).length });
   }
   return { generated, days, private: restrictedContributionsCount, total: contributionCalendar.totalContributions, years };

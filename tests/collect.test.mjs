@@ -92,6 +92,25 @@ test("only explicitly public repositories and published releases enter the snaps
   ]);
 });
 
+/** A later query must not add activity to a visible zero or lose days across New Year. */
+test("year totals and active days use the visible calendar wherever dates overlap", async () => {
+  const data = await collect((query, vars) => {
+    const result = fixture(query, vars);
+    if (!result.user?.contributionsCollection) return result;
+    const { weeks } = result.user.contributionsCollection.contributionCalendar;
+    if (!vars.from) {
+      weeks[0].contributionDays.unshift({ date: "2025-12-31", weekday: 3, contributionCount: 0 });
+    } else if (vars.from.startsWith("2026")) {
+      // The yearly response omits January 1 and has a fresh count for January 2.
+      weeks[0].contributionDays = [{ date: "2026-01-02", weekday: 5, contributionCount: 9 }];
+    }
+    return result;
+  });
+  assert.deepEqual(data.years, [
+    { year: 2025, total: 6, active: 1 }, { year: 2026, total: 2, active: 1 },
+  ]);
+});
+
 /** An omitted visibility field must fail the refresh without rejecting valid zero counts. */
 test("missing visibility differs from no public merges", async () => {
   const run = nodes => collect((query, vars) => query.includes("pullRequests")
