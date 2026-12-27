@@ -41,12 +41,12 @@ export function text(x, y, s, { size = 20, fill, weight = 400, anchor, cls, styl
 /** Draw a box from its nearest base corner, with lit moving sides or flat static shades. */
 export function box(x, y, hw, h, color, t, { moving = true, faces } = {}) {
   const hd = hw * TAN;
+  const top = `<path d="M${n(x)} ${n(y - h)}l${n(-hw)} ${n(-hd)} ${n(hw)} ${n(-hd)} ${n(hw)} ${n(hd)}z" fill="${color}"${moving ? ` class="t" style="--h:${n(h)}px"` : ""}/>`;
+  if (h < 0.5) return top;
   const [l, r] = moving
     ? (faces ?? t.faces.map(side => side.map(k => mix(color, k)))).map(([top, bottom]) => face(top, bottom))
     : t.shade.map(k => mix(color, k));
   const s = moving ? ' class="s"' : "";
-  const top = `<path d="M${n(x)} ${n(y - h)}l${n(-hw)} ${n(-hd)} ${n(hw)} ${n(-hd)} ${n(hw)} ${n(hd)}z" fill="${color}"${moving ? ` class="t" style="--h:${n(h)}px"` : ""}/>`;
-  if (h < 0.5) return top;
   return `<g transform="translate(${n(x - hw)} ${n(y - hd)})skewY(30)"><rect y="${n(-h)}" width="${n(hw)}" height="${n(h)}" fill="${l}"${s}/></g>` +
     `<g transform="translate(${n(x)} ${n(y)})skewY(-30)"><rect y="${n(-h)}" width="${n(hw)}" height="${n(h)}" fill="${r}"${s}/></g>${top}`;
 }

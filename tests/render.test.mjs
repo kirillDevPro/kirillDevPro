@@ -56,6 +56,12 @@ test("the bracket ranks only visible months and stays off phones", () => {
   }
 });
 
+/** A zero-height bar draws only a top face and must not emit unused side gradients. */
+test("empty bars do not register side gradients", () => {
+  const svg = stats(states.empty(), { theme: "dark" });
+  assert.ok(!svg.includes("<linearGradient"));
+});
+
 /** Repeated quantiles must not divide by zero or push a sparse calendar beyond its scale. */
 test("empty and single-day activity have bounded heights", () => {
   const data = states.empty();
