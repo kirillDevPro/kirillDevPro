@@ -14,7 +14,9 @@ function yearCard(data, f, t, w, h) {
   const x1 = w - P - 38, step = (w - 2 * P - 66) / Math.max(1, years.length - 1);
   // bars standing under the words on the left stay below them
   const under = Math.max(0, ...years.filter((y, i) => x1 - (years.length - 1 - i) * step - 28 < 340).map((y) => y.total));
-  const tall = Math.min(high, under ? ((h - 300) * max) / under : high);
+  // Keep the value baseline at least 30 units below the active-day line.
+  const clearance = 188 + 30 + 62 + 28 * TAN * 2 + 12;
+  const tall = Math.min(high, under ? ((h - clearance) * max) / under : high);
   let out = text(P, 44, "Contributions by year", { size: 22, weight: 600, fill: t.text });
   if (prev?.total && last.total > prev.total) {
     out += text(P - 7, 122, `×${(last.total / prev.total).toFixed(1)}`, { size: 76, weight: 800, fill: t.green });

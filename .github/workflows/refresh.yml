@@ -13,8 +13,7 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: profile-${{ github.ref }}
+concurrency: refresh-profile
 
 jobs:
   refresh:
@@ -22,6 +21,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -38,4 +39,13 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'chore: refresh profile dashboard'
-          git push
+          if git push origin HEAD:main; then exit 0; fi
+
+          # A script push starts its own refresh. Only replay over unrelated changes.
+          git fetch origin main
+          if ! git diff --quiet HEAD^ FETCH_HEAD -- scripts .github/workflows/refresh.yml; then
+            echo 'Superseded by a new refresh'
+            exit 0
+          fi
+          git rebase FETCH_HEAD
+          git push origin HEAD:main

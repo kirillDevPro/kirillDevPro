@@ -93,8 +93,11 @@ function headline(data, f, t, { x, y, k, w, room, monthX = x, monthY = y + 196 *
   const block = (cls, over, name, total, facts) => `<g class="${cls}">${text(monthX, monthY, over, { size: 22 * k, fill: t.dim })}${text(monthX, monthY + 43 * k, name, { size: 40 * k, weight: 700, fill: t.text })}${text(monthX, monthY + 76 * k, total, { size: 22 * k, weight: 600, fill: t.green })}${text(monthX, monthY + 106 * k, facts, { size: 22 * k, fill: t.dim })}</g>`;
   let frames = "";
   out += '<g class="in">';
+  // Two months can share the opening week. Give the first one a full step.
+  const starts = f.months.map((m, i) => i ? pct(Math.max(1, m.week) * STEP) : 0);
+  starts.push(pct(end));
   f.months.forEach((m, i) => {
-    const a = i ? pct(m.week * STEP) : 0, b = pct((f.months[i + 1]?.week ?? f.weeks) * STEP);
+    const a = starts[i], b = starts[i + 1];
     frames += `.m${i}{opacity:0;animation:m${i} ${LOOP}s step-end infinite both;animation-delay:calc(0s - var(--at))}@keyframes m${i}{0%{opacity:${a ? 0 : 1}}${a ? `${a}%{opacity:1}` : ""}${b}%,100%{opacity:0}}\n`;
     out += block(`m${i}`, "Month by month", m.full, plural(m.total, "contribution"), plural(m.active, "active day"));
   });

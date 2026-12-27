@@ -17,8 +17,11 @@ function pr(visibility, name, language, createdAt = "2026-07-01T22:30:00Z") {
 }
 
 /** Simulate a viewer who can see unpublished work and more than a page of results. */
-function fixture(query, { after }) {
-  const contributionDays = [
+function fixture(query, { after, from }) {
+  const contributionDays = from?.startsWith("2025") ? [
+    { date: "2025-12-30", weekday: 2, contributionCount: 6 },
+    { date: "2025-12-31", weekday: 3, contributionCount: 3 },
+  ] : [
     { date: "2026-01-01", weekday: 4, contributionCount: 2, extra: "hidden" },
     { date: "2026-01-02", weekday: 5, contributionCount: 0 },
   ];
@@ -71,6 +74,12 @@ test("only explicitly public repositories and published releases enter the snaps
   assert.equal(data.hours[23], 1);
   assert.equal(data.hours.reduce((a, b) => a + b), 3);
   assert.equal(data.private, 1);
+  assert.equal(data.generated, "2026-01-02");
+  assert.equal(data.total, 2);
+  assert.deepEqual(data.days, [["2026-01-01", 4, 2], ["2026-01-02", 5, 0]]);
+  assert.deepEqual(data.years, [
+    { year: 2025, total: 9, active: 2 }, { year: 2026, total: 2, active: 1 },
+  ]);
   assert.deepEqual(data.project, { releases: 2, downloads: 6, version: "v2" });
   assert.deepEqual(ranges, [
     ["2025-01-01T00:00:00Z", "2025-12-31T23:59:59Z"],
