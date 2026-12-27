@@ -5,8 +5,13 @@ import { MONTHS, TAN } from "./theme.mjs";
 export const n = (v) => +v.toFixed(2);
 /** Format a count with grouped digits. */
 export const fmt = (v) => v.toLocaleString("en-US");
-/** Shorten large counts to fit a card. */
-export const compact = (v) => (v >= 1e7 ? `${Math.round(v / 1e6)}M` : v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}K` : fmt(v));
+/** Shorten large counts, switching to millions when the rounded thousands reach 1,000. */
+export function compact(v) {
+  if (v >= 1e7) return `${Math.round(v / 1e6)}M`;
+  const thousands = Math.round(v / 1e3);
+  if (thousands >= 1000) return `${(v / 1e6).toFixed(2)}M`;
+  return v >= 1e4 ? `${thousands}K` : fmt(v);
+}
 /** Encode text and attribute values for XML. */
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Scale the RGB channels of a face colour by the shade factor. */

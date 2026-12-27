@@ -4,7 +4,7 @@ import { beginPicture, css, wave } from "./animation.mjs";
 import { beginFaces, box, compact, faceDefs, fmt, n, plural, text, svg } from "./svg.mjs";
 import { facts } from "./facts.mjs";
 
-/** Compare completed years until the current year is at least ten percent ahead. */
+/** Compare years and fit each total between adjacent bars, allowing for the bold final value. */
 function yearCard(data, f, t, w, h) {
   const years = data.years.slice(-7);
   // a year that has just begun is not compared with a full one
@@ -26,8 +26,10 @@ function yearCard(data, f, t, w, h) {
   years.forEach((y, i) => {
     const x = x1 - (years.length - 1 - i) * step, now = i === years.length - 1;
     const bh = y.total ? Math.max(3, tall * (y.total / max)) : 0;
+    const label = fmt(y.total);
+    const size = n(Math.min(now ? 26 : 21, (step - 4) / (label.length * 0.6)));
     out += wave(0.6 + i * 0.25, box(x, h - 62, 28, bh, now ? t.levels[4] : y.total ? t.levels[Math.min(3, Math.round((y.total / max) * 6))] : t.tile, t) +
-      text(x, h - 62 - bh - 28 * TAN * 2 - 12, fmt(y.total), { size: now ? 26 : 21, weight: now ? 700 : 400, fill: now ? t.green : t.text, anchor: "middle", cls: "f" }));
+      text(x, h - 62 - bh - 28 * TAN * 2 - 12, label, { size, weight: now ? 700 : 400, fill: now ? t.green : t.text, anchor: "middle", cls: "f" }));
     out += text(x, h - 26, y.year, { size: 20, weight: now ? 700 : 400, fill: now ? t.text : t.dim, anchor: "middle" });
   });
   return out;

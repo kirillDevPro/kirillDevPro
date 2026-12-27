@@ -16,7 +16,7 @@ function pr(visibility, name, language, createdAt = "2026-07-01T22:30:00Z", merg
   };
 }
 
-/** Simulate a viewer who can see unpublished work and more than a page of results. */
+/** Simulate private work, paginated results and a prerelease newer than the latest release. */
 function fixture(query, { after, from }) {
   const contributionDays = from?.startsWith("2025") ? [
     { date: "2025-12-30", weekday: 2, contributionCount: 6 },
@@ -37,6 +37,7 @@ function fixture(query, { after, from }) {
   if (query.includes("pullRequests")) {
     assert.match(query, /states: *\[?MERGED/);
     assert.match(query, /\bmergedAt\b/);
+    assert.match(query, /\brepository\s*\{[^}]*\bvisibility\b/);
     const secret = { name: "hidden", color: "#badbad" };
     return { user: { pullRequests: after ? page([
       pr("PUBLIC", "view", null, "2026-01-01T22:30:00Z", "2026-01-31T22:30:00Z"),
@@ -47,10 +48,11 @@ function fixture(query, { after, from }) {
       pr("PUBLIC", "app", { name: "Rust", color: null }),
     ], "next") } };
   }
-  const release = { isDraft: false, publishedAt: "2026-01-01T00:00:00Z", tagName: "v1", releaseAssets: page([{ downloadCount: 3 }]) };
-  return { repository: { visibility: "PUBLIC", releases: after ? page([release]) : page([
+  assert.match(query, /\blatestRelease\s*\{\s*tagName\b/);
+  const release = { isDraft: false, publishedAt: "2026-01-01T00:00:00Z", releaseAssets: page([{ downloadCount: 3 }]) };
+  return { repository: { visibility: "PUBLIC", latestRelease: { tagName: "v1" }, releases: after ? page([release]) : page([
     { ...release, tagName: "hidden", isDraft: true },
-    { ...release, tagName: "v2", publishedAt: "2026-01-02T00:00:00Z" },
+    { ...release, tagName: "v2-beta", publishedAt: "2026-01-02T00:00:00Z" },
   ], "next") } };
 }
 
@@ -83,11 +85,24 @@ test("only explicitly public repositories and published releases enter the snaps
   assert.deepEqual(data.years, [
     { year: 2025, total: 9, active: 2 }, { year: 2026, total: 2, active: 1 },
   ]);
-  assert.deepEqual(data.project, { releases: 2, downloads: 6, version: "v2" });
+  assert.deepEqual(data.project, { releases: 2, downloads: 6, version: "v1" });
   assert.deepEqual(ranges, [
     ["2025-01-01T00:00:00Z", "2025-12-31T23:59:59Z"],
     ["2026-01-01T00:00:00Z", "2026-01-02T23:59:59Z"],
   ]);
+});
+
+/** An omitted visibility field must fail the refresh without rejecting valid zero counts. */
+test("missing visibility differs from no public merges", async () => {
+  const run = nodes => collect((query, vars) => query.includes("pullRequests")
+    ? { user: { pullRequests: page(nodes) } } : fixture(query, vars));
+  await assert.rejects(run([pr(undefined, "hidden", null), { repository: null }]), /visibility/);
+  await assert.rejects(run([pr("PUBLIC", "view", null, undefined, null)]), /merge date/);
+  for (const nodes of [[], [pr("PRIVATE", "hidden", null)]]) {
+    const data = await run(nodes);
+    assert.equal(data.merged, 0);
+    assert.deepEqual(data.mergedByMonth, {});
+  }
 });
 
 /** A change in the featured project's visibility must fail the refresh. */

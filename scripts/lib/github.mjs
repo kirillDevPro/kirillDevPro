@@ -53,13 +53,16 @@ async function calendar(query) {
   return { generated, days, private: restrictedContributionsCount, total: contributionCalendar.totalContributions, years };
 }
 
-/** Group public PRs by repository, language, local opening hour and local merge month. */
+/** Group public PRs by repository, language and local times. Reject missing visibility or merge dates. */
 async function pullRequests(query) {
   const repos = new Map(), langs = new Map(), hours = Array(24).fill(0);
   const mergedByMonth = {};
+  let sawPull = false, sawVisibility = false;
   let merged = 0, additions = 0, deletions = 0;
   const pulls = pages(async after => (await query(queries.pulls, { after })).user.pullRequests);
   for await (const pr of pulls) {
+    sawPull = true;
+    if (pr?.repository?.visibility) sawVisibility = true;
     if (pr?.repository?.visibility !== "PUBLIC") continue;
     const { nameWithOwner: repo, stargazerCount: stars, primaryLanguage } = pr.repository;
     const lang = primaryLanguage?.name ?? "Other";
@@ -75,6 +78,7 @@ async function pullRequests(query) {
     additions += pr.additions;
     deletions += pr.deletions;
   }
+  if (sawPull && !sawVisibility) throw new Error("Missing GitHub repository visibility");
   return { merged, mergedByMonth, additions, deletions, repos: ranked(repos), langs: ranked(langs), hours };
 }
 
@@ -83,21 +87,18 @@ function ranked(groups) {
   return [...groups.values()].sort((a, b) => b.merged - a.merged);
 }
 
-/** Count published releases and their assets, checking visibility on every page. */
+/** Use GitHub's latest tag while counting all public releases and assets, including prereleases. */
 async function project(query) {
-  let downloads = 0, releases = 0, latest = "", version = "-";
+  let downloads = 0, releases = 0, version = "-";
   const list = pages(async after => {
     const { repository } = await query(queries.releases, { after });
     if (repository?.visibility !== "PUBLIC") throw new Error("Featured project is not public");
+    if (!after) version = repository.latestRelease?.tagName ?? "-";
     return repository.releases;
   });
   for await (const release of list) {
     if (release.isDraft !== false || !release.publishedAt) continue;
     releases++;
-    if (release.publishedAt > latest) {
-      latest = release.publishedAt;
-      version = release.tagName;
-    }
     const assets = pages(async after => {
       if (!after) return release.releaseAssets;
       const { node } = await query(queries.moreAssets, { id: release.id, after });

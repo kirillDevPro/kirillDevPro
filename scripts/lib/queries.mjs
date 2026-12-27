@@ -36,9 +36,10 @@ export const pulls = `query($after: String) {
 export const releases = `query($after: String) {
   repository(owner: "Moonbot-Tech", name: "MoonTerminal") {
     visibility
+    latestRelease { tagName }
     releases(first: 50, after: $after) {
       nodes {
-        id isDraft publishedAt tagName
+        id isDraft publishedAt
         releaseAssets(first: 20) { ${assets} }
       }
       ${page}

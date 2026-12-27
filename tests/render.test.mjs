@@ -5,6 +5,7 @@ import { sample, states } from "./fixtures/states.mjs";
 import { facts } from "../scripts/lib/facts.mjs";
 import { hero, phoneLayout } from "../scripts/lib/hero.mjs";
 import { stats } from "../scripts/lib/cards.mjs";
+import { compact } from "../scripts/lib/svg.mjs";
 import { checkLabels } from "./labels.mjs";
 
 /** Replacing the sum of days with the calendar total would overstate visible activity. */
@@ -108,6 +109,21 @@ for (const [name, make] of Object.entries(states)) {
   });
 }
 
+/** Rounding thousands up to four digits wastes the space reserved for compact counts. */
+test("compact counts switch to millions before rounding to 1000K", () => {
+  assert.equal(compact(999499), "999K");
+  for (const count of [999500, 999999, 1000000]) assert.equal(compact(count), "1.00M");
+});
+
+/** The bold final year must not cover the previous total when all seven years fit the card. */
+test("seven years leave room for adjacent six-digit phone totals", () => {
+  const data = sample();
+  data.years = [1, 1, 60, 3060, 90000, 96613, 104335].map((total, i) => ({ year: 2020 + i, total, active: 1 }));
+  const svg = stats(data, { theme: "dark", phone: true, at: 16 });
+  assert.ok(svg.includes(">96,613</text>") && svg.includes(">104,335</text>"));
+  checkLabels(svg);
+});
+
 /** Tall early bars must leave enough room for both the active-day and total labels. */
 test("year values clear the growth summary even after an earlier peak", () => {
   const data = sample();
@@ -131,15 +147,15 @@ test("a partial first month has time on screen before the next month", () => {
   assert.equal(start, end);
 });
 
-/** Slow because a Sunday record can cross the upper calendar only at some month boundaries. */
-test("phone record clears all labels across 365 windows and six offsets", () => {
+/** Slow because a record can cross the month summary or another plane only at some offsets. */
+test("phone record clears all labels across 365 windows and both calendar halves", () => {
   const { days } = sample();
   const recent = days.slice(-21).map(d => d[2]);
   for (let i = 0; i < 365; i++) {
     const date = new Date(Date.UTC(2026, 11, 28 + i));
     days.shift();
     days.push([date.toISOString().slice(0, 10), date.getUTCDay(), recent[i % recent.length]]);
-    for (const offset of [0, 1, 3, 7, 14, 30]) {
+    for (const offset of [0, 1, 3, 7, 14, 30, 160, 190, 209, 220]) {
       const row = days.at(-1 - offset), old = row[2];
       row[2] = 1500;
       const { record, labels } = phoneLayout(facts({ days, total: 0, private: 0 }));

@@ -120,7 +120,14 @@ function callout(t, { x, y, to, big, small, anchor, k, off = 16 * k, crowded = f
 /** Test whether two rectangles have overlapping interiors. */
 const hits = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-/** Choose a label position clear of the occupied boxes and preferably clear of columns. */
+/** Measure the shared area of two rectangles in square SVG units. */
+function overlapArea(a, b) {
+  const width = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+  const height = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  return Math.max(0, width) * Math.max(0, height);
+}
+
+/** Keep labels clear of text and then columns, placing a trapped record below nearby captions. */
 function place(f, p, d, { u, high, k, big, small, width, minY, busy, must }) {
   const [x, top] = topOf(f, p, d, u, high), to = top - u * TAN * 0.84;
   const room = Math.max(big.length * 42 * 0.62, small.length * 22 * 0.52) * k;
@@ -134,18 +141,35 @@ function place(f, p, d, { u, high, k, big, small, width, minY, busy, must }) {
   for (let delta = -92; delta <= 10; delta += 10) {
     if (top + delta * k >= minY) positions.push(top + delta * k);
   }
+  // Only try positions below the column when neither side above it is free.
+  const normal = positions.length;
+  if (must) {
+    const below = busy.map(b => b[3] + 8 * k).filter(y => y > top && y < top + 220 * k);
+    positions.push(...below.sort((a, b) => a - b));
+  }
   const spots = [];
-  for (const y of positions) {
+  let fallback;
+  for (const [index, y] of positions.entries()) {
+    if (index >= normal && spots.length) break;
     const off = to < y + 70 * k ? u * 0.84 + 10 * k : 16 * k; // beside its own column or above it
     for (const anchor of x > width / 2 ? ["end", "start"] : ["start", "end"]) {
       const box = anchor === "end" ? [x - off - room, y, x, y + 70 * k] : [x, y, x + off + room, y + 70 * k];
-      if (box[0] < 4 || box[2] > width - 4 || busy.some((b) => hits(box, b) || hits([x - 3, y, x + 3, to], b))) continue;
+      if (box[0] < 4 || box[2] > width - 4) continue;
+      const line = [x - 3, Math.min(y, to), x + 3, Math.max(y, to)];
+      const conflicts = busy.filter(b => hits(box, b) || hits(line, b));
+      if (conflicts.length) {
+        if (must) {
+          const overlap = conflicts.reduce((area, b) => area + overlapArea(box, b) + overlapArea(line, b), 0);
+          if (!fallback || overlap < fallback.overlap) fallback = { y, anchor, off, box, over: 1, overlap };
+        }
+        continue;
+      }
       spots.push({ y, anchor, off, box, over: tops.filter(([a, b]) => a > box[0] - u && a < box[2] + u && b - 14 < box[3]).length });
     }
   }
-  const best = spots.find((o) => !o.over) ?? (must ? spots.sort((a, b) => a.over - b.over)[0] ?? { y: Math.max(minY, top - 122 * k), anchor: x > width / 2 ? "end" : "start", off: u * 0.84 + 10 * k, over: 1 } : null);
+  const best = spots.find(o => !o.over) ?? (must ? spots.sort((a, b) => a.over - b.over)[0] ?? fallback : null);
   if (!best) return null;
-  if (best.box) busy.push(best.box);
+  busy.push(best.box);
   return { x, y: best.y, to, big, small, anchor: best.anchor, k, off: best.off, crowded: best.over > 0 };
 }
 
