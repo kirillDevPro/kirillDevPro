@@ -1,0 +1,135 @@
+/** Exercise the publication boundary with paged, synthetic GraphQL responses. */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { collect, graphql } from "../scripts/lib/github.mjs";
+
+/** Return a connection with an optional next cursor. */
+function page(nodes, endCursor = null) {
+  return { nodes, pageInfo: { hasNextPage: !!endCursor, endCursor } };
+}
+
+/** Return a real-shaped PR with a repository of the specified visibility. */
+function pr(visibility, name, language, createdAt = "2026-07-01T22:30:00Z") {
+  return {
+    createdAt, additions: 3, deletions: 1,
+    repository: { visibility, nameWithOwner: "org/" + name, stargazerCount: 7, primaryLanguage: language },
+  };
+}
+
+/** Simulate a viewer who can see unpublished work and more than a page of results. */
+function fixture(query, { after }) {
+  const contributionDays = [
+    { date: "2026-01-01", weekday: 4, contributionCount: 2, extra: "hidden" },
+    { date: "2026-01-02", weekday: 5, contributionCount: 0 },
+  ];
+  if (query.includes("contributionsCollection")) {
+    return { user: {
+      createdAt: "2025-11-01T00:00:00Z",
+      contributionsCollection: {
+        restrictedContributionsCount: 1,
+        contributionCalendar: { totalContributions: 2, weeks: [{ contributionDays }] },
+      },
+    } };
+  }
+  if (query.includes("pullRequests")) {
+    assert.match(query, /states: *\[?MERGED/);
+    const secret = { name: "hidden", color: "#badbad" };
+    return { user: { pullRequests: after ? page([
+      pr("PUBLIC", "view", null, "2026-01-01T22:30:00Z"),
+      pr("PUBLIC", "view", null),
+    ]) : page([
+      pr("PRIVATE", "hidden", secret), pr("INTERNAL", "hidden", secret),
+      pr(undefined, "hidden", secret), { repository: null },
+      pr("PUBLIC", "app", { name: "Rust", color: null }),
+    ], "next") } };
+  }
+  const release = { isDraft: false, publishedAt: "2026-01-01T00:00:00Z", tagName: "v1", releaseAssets: page([{ downloadCount: 3 }]) };
+  return { repository: { visibility: "PUBLIC", releases: after ? page([release]) : page([
+    { ...release, tagName: "hidden", isDraft: true },
+    { ...release, tagName: "v2", publishedAt: "2026-01-02T00:00:00Z" },
+  ], "next") } };
+}
+
+/** Filtering after aggregation would leak languages, line counts and times from private work. */
+test("only explicitly public repositories and published releases enter the snapshot", async () => {
+  const ranges = [];
+  const data = await collect((query, vars) => {
+    if (vars.from) ranges.push([vars.from, vars.to]);
+    return fixture(query, vars);
+  });
+  assert.doesNotMatch(JSON.stringify(data), /hidden|badbad/);
+  assert.deepEqual(data.repos, [
+    { repo: "org/view", stars: 7, merged: 2 }, { repo: "org/app", stars: 7, merged: 1 },
+  ]);
+  assert.deepEqual(data.langs, [
+    { lang: "Other", color: null, merged: 2 }, { lang: "Rust", color: null, merged: 1 },
+  ]);
+  assert.equal(data.additions, 9);
+  assert.equal(data.deletions, 3);
+  assert.equal(data.merged, 3);
+  assert.equal(data.hours[0], 2);
+  assert.equal(data.hours[23], 1);
+  assert.equal(data.hours.reduce((a, b) => a + b), 3);
+  assert.equal(data.private, 1);
+  assert.deepEqual(data.project, { releases: 2, downloads: 6, version: "v2" });
+  assert.deepEqual(ranges, [
+    ["2025-01-01T00:00:00Z", "2025-12-31T23:59:59Z"],
+    ["2026-01-01T00:00:00Z", "2026-01-02T23:59:59Z"],
+  ]);
+});
+
+/** A change in the featured project's visibility must fail the refresh. */
+test("a private featured repository cannot supply even a release tag", async () => {
+  await assert.rejects(collect((query, vars) => {
+    const data = fixture(query, vars);
+    if (data.repository) data.repository.visibility = "PRIVATE";
+    return data;
+  }), /public/);
+});
+
+/** A partial response must not be published or copied into logs. */
+test("HTTP errors and GraphQL errors both abort collection", async () => {
+  for (const response of [new Response("", { status: 403 }), Response.json({ data: {}, errors: [{ message: "hidden" }] })]) {
+    await assert.rejects(graphql("token", async () => response)("query", {}), /^Error: GitHub (HTTP 403|GraphQL error)$/);
+  }
+});
+
+/** Search cuts off at one thousand results. The last cursor must still count. */
+test("merged requests continue past one thousand", async () => {
+  const item = pr("PUBLIC", "view", null);
+  const data = await collect((query, vars) => {
+    if (!query.includes("pullRequests")) return fixture(query, vars);
+    const index = Number(vars.after);
+    const pullRequests = index < 10 ? page(Array(100).fill(item), String(index + 1)) : page([item]);
+    return { user: { pullRequests } };
+  });
+  assert.equal(data.merged, 1001);
+  assert.equal(data.repos[0].merged, 1001);
+  assert.equal(data.langs[0].merged, 1001);
+});
+
+/** A second page of release assets must also be public before its downloads count. */
+test("asset pagination rechecks the release visibility", async () => {
+  const load = (query, vars) => {
+    if (vars.id) {
+      assert.equal(vars.after, "more");
+      return { node: {
+        repository: { visibility: "PUBLIC" }, isDraft: false,
+        releaseAssets: page([{ downloadCount: 5 }]),
+      } };
+    }
+    const data = fixture(query, vars);
+    if (data.repository && !vars.after) {
+      Object.assign(data.repository.releases.nodes[1], {
+        id: "release", releaseAssets: page([{ downloadCount: 1 }], "more"),
+      });
+    }
+    return data;
+  };
+  assert.equal((await collect(load)).project.downloads, 9);
+  await assert.rejects(collect((query, vars) => {
+    const data = load(query, vars);
+    if (data.node) data.node.isDraft = true;
+    return data;
+  }), /public/);
+});

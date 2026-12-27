@@ -1,0 +1,110 @@
+/** Collect a public profile snapshot without storing raw API responses. */
+import * as queries from "./queries.mjs";
+
+const clock = new Intl.DateTimeFormat("en", { timeZone: "CET", hour: "2-digit", hourCycle: "h23" });
+
+/** Build a query function that rejects failed or partial responses without logging their contents. */
+export function graphql(token, request = fetch) {
+  if (!token) throw new Error("GITHUB_TOKEN is required");
+  return async (query, variables) => {
+    const response = await request("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ query, variables }),
+    });
+    if (!response.ok) throw new Error("GitHub HTTP " + response.status);
+    const { data, errors } = await response.json();
+    if (!data || errors?.length) throw new Error("GitHub GraphQL error");
+    return data;
+  };
+}
+
+/** Yield connection nodes in order, failing on a broken cursor instead of truncating the result. */
+async function* pages(load) {
+  let after = null;
+  do {
+    const { nodes, pageInfo } = await load(after);
+    yield* nodes;
+    if (!pageInfo.hasNextPage) return;
+    if (!pageInfo.endCursor || after === pageInfo.endCursor) throw new Error("Missing GitHub cursor");
+    after = pageInfo.endCursor;
+  } while (after);
+}
+
+/** Return the rolling calendar and one daily sum for each account year. */
+async function calendar(query) {
+  const { user } = await query(queries.profile, {});
+  const { restrictedContributionsCount, contributionCalendar } = user.contributionsCollection;
+  const days = contributionCalendar.weeks.flatMap(w => w.contributionDays.map(
+    d => [d.date, d.weekday, d.contributionCount],
+  ));
+  const generated = days.at(-1)[0], current = Number(generated.slice(0, 4));
+  const years = [];
+  for (let year = Number(user.createdAt.slice(0, 4)); year <= current; year++) {
+    const end = year === current ? generated : `${year}-12-31`;
+    const result = await query(queries.year, { from: `${year}-01-01T00:00:00Z`, to: end + "T23:59:59Z" });
+    const { weeks } = result.user.contributionsCollection.contributionCalendar;
+    const counts = weeks.flatMap(w => w.contributionDays.map(d => d.contributionCount));
+    years.push({ year, total: counts.reduce((a, b) => a + b, 0), active: counts.filter(Boolean).length });
+  }
+  return { generated, days, private: restrictedContributionsCount, total: contributionCalendar.totalContributions, years };
+}
+
+/** Group public merges by repository, primary language and local opening hour. */
+async function pullRequests(query) {
+  const repos = new Map(), langs = new Map(), hours = Array(24).fill(0);
+  let merged = 0, additions = 0, deletions = 0;
+  const pulls = pages(async after => (await query(queries.pulls, { after })).user.pullRequests);
+  for await (const pr of pulls) {
+    if (pr?.repository?.visibility !== "PUBLIC") continue;
+    const { nameWithOwner: repo, stargazerCount: stars, primaryLanguage } = pr.repository;
+    const lang = primaryLanguage?.name ?? "Other";
+    if (!repos.has(repo)) repos.set(repo, { repo, stars, merged: 0 });
+    if (!langs.has(lang)) langs.set(lang, { lang, color: primaryLanguage?.color ?? null, merged: 0 });
+    repos.get(repo).merged++;
+    langs.get(lang).merged++;
+    hours[Number(clock.format(new Date(pr.createdAt)))]++;
+    merged++;
+    additions += pr.additions;
+    deletions += pr.deletions;
+  }
+  return { merged, additions, deletions, repos: ranked(repos), langs: ranked(langs), hours };
+}
+
+/** Sort groups by merge count, preserving first appearance for ties. */
+function ranked(groups) {
+  return [...groups.values()].sort((a, b) => b.merged - a.merged);
+}
+
+/** Count published releases and their assets, checking visibility on every page. */
+async function project(query) {
+  let downloads = 0, releases = 0, latest = "", version = "-";
+  const list = pages(async after => {
+    const { repository } = await query(queries.releases, { after });
+    if (repository?.visibility !== "PUBLIC") throw new Error("Featured project is not public");
+    return repository.releases;
+  });
+  for await (const release of list) {
+    if (release.isDraft !== false || !release.publishedAt) continue;
+    releases++;
+    if (release.publishedAt > latest) {
+      latest = release.publishedAt;
+      version = release.tagName;
+    }
+    const assets = pages(async after => {
+      if (!after) return release.releaseAssets;
+      const { node } = await query(queries.moreAssets, { id: release.id, after });
+      if (node?.repository?.visibility !== "PUBLIC" || node.isDraft !== false) {
+        throw new Error("Release is not public");
+      }
+      return node.releaseAssets;
+    });
+    for await (const asset of assets) downloads += asset.downloadCount;
+  }
+  return { downloads, releases, version };
+}
+
+/** Build the snapshot only if every query succeeds. */
+export async function collect(query) {
+  return { ...await calendar(query), ...await pullRequests(query), project: await project(query), name: "Kyrylo" };
+}
