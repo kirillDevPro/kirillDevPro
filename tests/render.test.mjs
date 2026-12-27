@@ -126,6 +126,8 @@ test("the bracket clears the front edge over 365 GitHub windows", () => {
 for (const [start, winner] of [
   ["2028-10-29", "2027-12"], ["2029-12-30", "2029-02"], ["2030-09-29", "2029-11"],
   ["2030-12-29", "2030-02"], ["2029-10-07", "2028-12"],
+  // September's wider caption still reaches the streak tile if all letters use one width.
+  ["2030-07-21", "2029-09"],
 ]) {
   test("third month bracket clears labels and streak tile for the week of " + start, () => {
     for (const data of windows(start, 7, 200)) {
