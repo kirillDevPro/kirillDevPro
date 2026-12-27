@@ -73,7 +73,7 @@ export function place(f, p, d, { u, high, k, big, small, width, minY, busy, must
   return { x, y: best.y, to, big, small, anchor: best.anchor, k, off: best.off, crowded: best.over > 0 };
 }
 
-/** Mark the winning month, routing the desktop leader through a gap in the front labels. */
+/** Return the desktop merge bracket SVG, or an empty string if no month wins or no route fits. */
 export function bracket(m, t, p, { busy, tileBox, guideBox, k }) {
   if (!m) return "";
   // Rounded and sloping initials leave the upper left corner clear. A straight stem
@@ -82,10 +82,11 @@ export function bracket(m, t, p, { busy, tileBox, guideBox, k }) {
   const [a, b] = [p.at(m.week + 0.3, 7), p.at(m.last + 0.7, 7)].map(([x, y]) => [x + 5 * k, y + offset * k]);
   const number = fmt(m.merged), caption = `${m.merged === 1 ? "PR" : "PRs"} merged in ${m.full}`;
   const numberWidth = [...number].reduce((em, c) => em + (c === "," ? 0.3 : 0.61), 0) * 42 * k;
+  // The collision check adds padding separately, so estimate only the text advance here.
   const captionWidth = [...caption].reduce((em, c) => {
-    if (" il".includes(c)) return em + 0.28;
-    if ("MWmw".includes(c)) return em + 0.86;
-    return em + (/[A-Z]/.test(c) ? 0.66 : 0.56);
+    if (" il".includes(c)) return em + 0.26;
+    if ("MWmw".includes(c)) return em + 0.85;
+    return em + (/[A-Z]/.test(c) ? 0.64 : 0.55);
   }, 0) * 22 * k;
   /** Project the bracket's slope at a horizontal coordinate. */
   const edge = x => a[1] - (x - a[0]) * TAN;
@@ -98,19 +99,22 @@ export function bracket(m, t, p, { busy, tileBox, guideBox, k }) {
 
   /** Find the first clear pair of baselines and elbow for a vertical stem at (x, y). */
   function placeWords(x, y) {
+    const minLeg = 5 * k;
     // Prefer the approved short right leg, then align to the tiles or turn back to the left.
     const positions = [
       [x + 62 * k], [tileRight, "end"], [x - 32 * k, "end"], [x + 28 * k],
       [x - 18 * k, "end"], [gutter - 280 * k], [x + 102 * k], [gutter, "end"],
+      // Wide totals can leave room only for a minimum leg and an equal gap before the count.
+      [x - 2 * minLeg, "end", minLeg],
     ];
-    for (const [tx, anchor] of positions) {
+    for (const [tx, anchor, gap = 12 * k] of positions) {
       const left = anchor ? tx - numberWidth : tx;
       const start = anchor ? tx - captionWidth : tx;
       if (Math.max(left + numberWidth, start + captionWidth) > 1270 || Math.min(left, start) < 10) continue;
-      const end = tx < x ? left + numberWidth + 12 * k : left - 12 * k;
+      const end = tx < x ? left + numberWidth + gap : left - gap;
       const leg = tx < x ? x - end : end - x;
       // As a last resort, allow a longer leg above the guide to reach a narrow count.
-      if (leg < 5 * k || (tx !== gutter && leg > 220 * k)) continue;
+      if (leg < minLeg || (tx !== gutter && leg > 220 * k)) continue;
       // Leave both lines above the guide on the left or above the tiles on the right.
       const limit = Math.max(start + captionWidth, x) < tileLeft ? guideTop - 39 * k : tileTop - 40 * k;
       for (let ty = Math.min(y + 84 * k, limit); ; ty = Math.min(ty + 6 * k, limit)) {

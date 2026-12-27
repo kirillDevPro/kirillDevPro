@@ -122,18 +122,21 @@ test("the bracket clears the front edge over 365 GitHub windows", () => {
   }
 });
 
-/** A short count must still reach a clear caption when the third month wins near the guide. */
-for (const [start, winner] of [
+/** Overestimating the caption width can hide a bracket that fits between the labels and tiles. */
+for (const [start, winner, daily = 200] of [
   ["2028-10-29", "2027-12"], ["2029-12-30", "2029-02"], ["2030-09-29", "2029-11"],
   ["2030-12-29", "2030-02"], ["2029-10-07", "2028-12"],
   // September's wider caption still reaches the streak tile if all letters use one width.
   ["2030-07-21", "2029-09"],
+  ["2029-09-02", "2029-02"], ["2027-04-04", "2026-09"],
+  // Five-digit totals leave a narrower gap for September's leader.
+  ["2027-04-04", "2026-09", 500],
 ]) {
-  test("third month bracket clears labels and streak tile for the week of " + start, () => {
-    for (const data of windows(start, 7, 200)) {
+  test(`the bracket clears labels and streak tile for the week of ${start} at ${daily} per day`, () => {
+    for (const data of windows(start, 7, daily)) {
       data.mergedByMonth = { [winner]: 218 };
-      const month = facts(data).months[2];
-      assert.equal(month.key, winner);
+      const month = facts(data).months.find(m => m.key === winner);
+      assert.ok(month, "missing month " + winner);
       checkBracket(hero(data, { theme: "dark", at: 16 }), month, 218);
     }
   });
