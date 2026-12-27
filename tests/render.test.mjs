@@ -6,7 +6,7 @@ import { facts } from "../scripts/lib/facts.mjs";
 import { hero, phoneLayout } from "../scripts/lib/hero.mjs";
 import { stats } from "../scripts/lib/cards.mjs";
 import { compact } from "../scripts/lib/svg.mjs";
-import { checkLabels } from "./labels.mjs";
+import { checkBracket, checkLabels } from "./labels.mjs";
 
 /** Replacing the sum of days with the calendar total would overstate visible activity. */
 test("the public count uses the API total and the headline sums the days", () => {
@@ -48,11 +48,44 @@ test("the bracket ranks only visible months and stays off phones", () => {
   assert.ok(marked.includes(">218</text>") && marked.includes(">PRs merged in September</text>"));
   checkLabels(marked);
   assert.ok(hero(data, { ...options, phone: true }) === phone);
-  for (const key of ["2026-01", "2026-12"]) {
-    // At the left edge the guide occupies the caption space. At the right it runs off the page.
-    data.mergedByMonth = { [key]: 250, "2026-09": 218 };
-    assert.equal(facts(data).mostMerged.key, key);
-    assert.ok(hero(data, options) === plain);
+  data.mergedByMonth = { "2026-01": 250, "2026-09": 218 };
+  assert.equal(facts(data).mostMerged.key, "2026-01");
+  assert.ok(hero(data, options) === plain);
+});
+
+/** A refresh must retain the real October winner even when the usual caption would be clipped. */
+test("the bracket shows the live October merge record", () => {
+  const data = sample();
+  data.mergedByMonth = {
+    "2026-06": 2, "2026-07": 72, "2026-08": 182, "2026-09": 213,
+    "2026-10": 218, "2026-11": 115, "2026-12": 196,
+  };
+  checkBracket(hero(data, { theme: "dark", at: 16 }), facts(data).months.find(m => m.key === "2026-10"), 218);
+});
+
+/** Force each eligible month to win, including partial months with a year in the label. */
+function checkWinners(data, count) {
+  for (const month of facts(data).months.slice(2)) {
+    data.mergedByMonth = { [month.key]: count };
+    checkBracket(hero(data, { theme: "dark", at: 16 }), month, count);
+  }
+}
+
+/** Moving the caption or its leader into the tiles must fail even with wide totals or no columns. */
+test("the bracket fits every eligible month in all fixture layouts", () => {
+  for (const make of Object.values(states)) checkWinners(make(), 1234);
+});
+
+/** Slow because each partial month and weekday alignment needs its own rendered leader. */
+test("the bracket clears the front edge over 365 daily windows", () => {
+  const data = sample();
+  const recent = data.days.slice(-21).map(d => d[2]);
+  for (let i = 0; i < 365; i++) {
+    const date = new Date(Date.UTC(2026, 11, 28 + i));
+    data.days.shift();
+    data.generated = date.toISOString().slice(0, 10);
+    data.days.push([data.generated, date.getUTCDay(), recent[i % recent.length]]);
+    checkWinners(data, i % 2 ? 218 : 1234);
   }
 });
 

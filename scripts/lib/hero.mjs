@@ -191,17 +191,75 @@ function tiles(data, f, t, { x, y, w, k, gap }) {
   }).join("");
 }
 
-/** Mark the month with the most merged requests on the front edge, when there is room for the words. */
+/** Mark the winning month, routing the desktop leader through a gap in the front labels. */
 function bracket(m, t, p, busy, k) {
   if (!m) return "";
-  const [a, b] = [p.at(m.week + 0.3, 7), p.at(m.last + 0.7, 7)].map(([x, y]) => [x + 5 * k, y + 13 * k]);
-  const x = a[0] + 12 * k, y = a[1] - 12 * k * TAN;
-  const words = [fmt(m.merged), `${m.merged === 1 ? "PR" : "PRs"} merged in ${m.full}`];
-  const tx = x + 62 * k, ty = y + 84 * k;
-  const width = Math.max(words[0].length * 42 * 0.62, words[1].length * 22 * 0.52);
-  const box = [tx - 6, ty - 34 * k, tx + width * k, ty + 34 * k];
-  if (box[2] > 1270 || busy.some((v) => hits(box, v))) return "";
-  return `<g class="c" fill="none" stroke="${t.purple}"><path d="M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}" stroke-width="${4 * k}"/><path d="M${n(x)} ${n(y)}V${n(ty - 12 * k)}H${n(tx - 12 * k)}" stroke-width="${2 * k}"/></g><g class="c">${text(tx, ty, words[0], { size: 42 * k, weight: 700, fill: t.purple })}${text(tx, ty + 30 * k, words[1], { size: 22 * k, fill: t.text })}</g>`;
+  // Rounded and sloping initials leave the upper left corner clear. A straight stem
+  // (especially in May and Nov) needs extra space between the ink and the diagonal.
+  const offset = /^[AOS]/.test(m.short) ? 13 : 10;
+  const [a, b] = [p.at(m.week + 0.3, 7), p.at(m.last + 0.7, 7)].map(([x, y]) => [x + 5 * k, y + offset * k]);
+  const number = fmt(m.merged), caption = `${m.merged === 1 ? "PR" : "PRs"} merged in ${m.full}`;
+  const numberWidth = [...number].reduce((em, c) => em + (c === "," ? 0.3 : 0.61), 0) * 42 * k;
+  const captionWidth = caption.length * 22 * 0.52 * k;
+  /** Project the bracket's slope at a horizontal coordinate. */
+  const edge = x => a[1] - (x - a[0]) * TAN;
+  /** Test a caption or leader rectangle against all reserved regions. */
+  const clear = box => !busy.some(v => hits(box, v));
+  const tileLeft = 690, tileRight = 1246, gutter = tileLeft - 14 * k;
+
+  /** Find the first clear pair of baselines and elbow for a vertical stem at (x, y). */
+  function placeWords(x, y) {
+    // Prefer the approved short right leg, then align to the tiles or turn back to the left.
+    const positions = [
+      [x + 62 * k], [tileRight, "end"], [x - 32 * k, "end"], [gutter, "end"],
+      [x + 28 * k], [x - 18 * k, "end"], [gutter - 280 * k], [x + 102 * k],
+    ];
+    for (const [tx, anchor] of positions) {
+      const left = anchor ? tx - numberWidth : tx;
+      const start = anchor ? tx - captionWidth : tx;
+      if (Math.max(left + numberWidth, start + captionWidth) > 1270 || Math.min(left, start) < 10) continue;
+      const end = tx < x ? left + numberWidth + 12 * k : left - 12 * k;
+      const leg = tx < x ? x - end : end - x;
+      if (leg < 5 * k || leg > 220 * k) continue;
+      // Leave both lines above the guide on the left or above the tiles on the right.
+      const limit = Math.max(start + captionWidth, x) < tileLeft ? 886 : 676;
+      for (let ty = Math.min(y + 84 * k, limit); ; ty = Math.min(ty + 6 * k, limit)) {
+        const elbow = ty - 12 * k;
+        if (elbow < y + 6 * k || !clear([x - 2, y, x + 2, elbow])) break;
+        if (ty - 34 * k >= edge(left) && ty + 10 * k >= edge(start) &&
+            clear([left - 4, ty - 34 * k, left + numberWidth + 4, ty + 3 * k]) &&
+            clear([start - 4, ty + 10 * k, start + captionWidth + 4, ty + 36 * k]) &&
+            clear([Math.min(x, end), elbow - 2, Math.max(x, end), elbow + 2])) {
+          return { tx, ty, anchor, elbow, end };
+        }
+        if (ty === limit) break;
+      }
+    }
+    return null;
+  }
+
+  const stems = [a[0] + 12 * k, a[0] + 2 * k, b[0] - 2 * k];
+  for (const [l, , r] of busy) stems.push(l - 3 * k, r + 3 * k);
+  // A year suffix or wide totals can block every gap. Underline the month below its
+  // labels in that case, keeping the stroke parallel to the same section of the rim.
+  for (const drop of [0, 84 * k]) {
+    for (const x of stems) {
+      if (x < a[0] || x > b[0] + p.u * 0.3) continue;
+      const last = Math.max(x, b[0]), y = edge(x) + drop;
+      if (busy.some(([l, top, r, bottom]) =>
+        l < last && r > a[0] && edge(Math.max(l, a[0])) + drop > top + 2 &&
+        edge(Math.min(r, last)) + drop < bottom)) continue;
+      const spot = placeWords(x, y);
+      if (!spot) continue;
+      const { tx, ty, anchor, elbow, end } = spot;
+      return `<g class="c" fill="none" stroke="${t.purple}">` +
+        `<path d="M${n(a[0])} ${n(a[1] + drop)}L${n(last)} ${n(edge(last) + drop)}" stroke-width="${4 * k}"/>` +
+        `<path d="M${n(x)} ${n(y)}V${n(elbow)}H${n(end)}" stroke-width="${2 * k}"/></g><g class="c">` +
+        text(tx, ty, number, { size: 42 * k, weight: 700, fill: t.purple, anchor }) +
+        text(tx, ty + 30 * k, caption, { size: 22 * k, fill: t.text, anchor }) + "</g>";
+    }
+  }
+  return "";
 }
 
 /** Return the projected centre of a day's top face. */
