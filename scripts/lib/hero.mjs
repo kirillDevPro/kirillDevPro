@@ -205,7 +205,9 @@ function bracket(m, t, p, busy, k) {
   const edge = x => a[1] - (x - a[0]) * TAN;
   /** Test a caption or leader rectangle against all reserved regions. */
   const clear = box => !busy.some(v => hits(box, v));
-  const tileLeft = 690, tileRight = 1246, gutter = tileLeft - 14 * k;
+  // The desktop layout appends the tiles and guide after the variable callout boxes.
+  const [[tileLeft, tileTop, tileRight], [, guideTop]] = busy.slice(-2);
+  const gutter = tileLeft - 14 * k;
 
   /** Find the first clear pair of baselines and elbow for a vertical stem at (x, y). */
   function placeWords(x, y) {
@@ -222,7 +224,7 @@ function bracket(m, t, p, busy, k) {
       const leg = tx < x ? x - end : end - x;
       if (leg < 5 * k || leg > 220 * k) continue;
       // Leave both lines above the guide on the left or above the tiles on the right.
-      const limit = Math.max(start + captionWidth, x) < tileLeft ? 886 : 676;
+      const limit = Math.max(start + captionWidth, x) < tileLeft ? guideTop - 39 * k : tileTop - 40 * k;
       for (let ty = Math.min(y + 84 * k, limit); ; ty = Math.min(ty + 6 * k, limit)) {
         const elbow = ty - 12 * k;
         if (elbow < y + 6 * k || !clear([x - 2, y, x + 2, elbow])) break;

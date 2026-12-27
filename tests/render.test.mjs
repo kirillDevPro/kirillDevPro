@@ -36,6 +36,17 @@ test("unknown language and colour use grey, and release tags stay plain text", (
   assert.match(svg, /v1&lt;&amp;&gt;/);
 });
 
+/** Keep the approved short right leg even if another placement also has room. */
+test("the September bracket keeps its approved coordinates", () => {
+  const data = sample();
+  data.mergedByMonth = { "2026-09": 218 };
+  const svg = hero(data, { theme: "dark", at: 16 });
+  assert.ok(svg.includes('d="M892.46 527.95L981.34 476.64"'));
+  assert.ok(svg.includes('d="M904.46 521.02V593.02H954.46"'));
+  assert.ok(svg.includes('<text x="966.46" y="605.02" font-size="42" fill="#a371f7" font-weight="700">218</text>'));
+  assert.ok(svg.includes('<text x="966.46" y="635.02" font-size="22" fill="#f0f6fc">PRs merged in September</text>'));
+});
+
 /** A past record outside the window must not suppress the visible merge leader. */
 test("the bracket ranks only visible months and stays off phones", () => {
   const data = sample();
