@@ -1824,11 +1824,11 @@
     [
       "2026-12-27",
       0,
-      75
+      83
     ]
   ],
-  "private": 10775,
-  "total": 13294,
+  "private": 10779,
+  "total": 13302,
   "years": [
     {
       "year": 2022,
@@ -1852,7 +1852,7 @@
     },
     {
       "year": 2026,
-      "total": 13292,
+      "total": 13300,
       "active": 301
     }
   ],
@@ -1950,8 +1950,8 @@
     49
   ],
   "project": {
-    "downloads": 10479,
-    "releases": 150,
+    "downloads": 10483,
+    "releases": 149,
     "version": "v0.75.1"
   },
   "name": "Kyrylo"
