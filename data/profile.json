@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-27",
+  "generated": "2026-12-28",
   "days": [
     [
       "2025-12-28",
@@ -1824,11 +1824,16 @@
     [
       "2026-12-27",
       0,
-      285
+      956
+    ],
+    [
+      "2026-12-28",
+      1,
+      144
     ]
   ],
-  "private": 10973,
-  "total": 13504,
+  "private": 11741,
+  "total": 14317,
   "years": [
     {
       "year": 2022,
@@ -1852,11 +1857,11 @@
     },
     {
       "year": 2026,
-      "total": 13502,
-      "active": 301
+      "total": 14317,
+      "active": 302
     }
   ],
-  "merged": 998,
+  "merged": 1014,
   "mergedByMonth": {
     "2026-06": 2,
     "2026-07": 72,
@@ -1864,30 +1869,30 @@
     "2026-09": 213,
     "2026-10": 218,
     "2026-11": 115,
-    "2026-12": 196
+    "2026-12": 212
   },
-  "additions": 1051413,
-  "deletions": 307935,
+  "additions": 1067590,
+  "deletions": 310288,
   "repos": [
     {
       "repo": "Moonbot-Tech/MoonTerminal",
       "stars": 22,
-      "merged": 765
+      "merged": 774
     },
     {
       "repo": "Moonbot-Tech/MoonUI",
       "stars": 1,
-      "merged": 167
+      "merged": 169
     },
     {
       "repo": "kirillDevPro/auto-refresh-page-monitor",
       "stars": 6,
-      "merged": 21
+      "merged": 24
     },
     {
       "repo": "kirillDevPro/auto-sponsor-skipper",
       "stars": 6,
-      "merged": 19
+      "merged": 21
     },
     {
       "repo": "kirillDevPro/cloud-control-bot",
@@ -1914,12 +1919,12 @@
     {
       "lang": "Rust",
       "color": "#dea584",
-      "merged": 935
+      "merged": 946
     },
     {
       "lang": "JavaScript",
       "color": "#f1e05a",
-      "merged": 40
+      "merged": 45
     },
     {
       "lang": "Python",
@@ -1935,31 +1940,31 @@
   "hours": [
     21,
     4,
-    2,
+    3,
     5,
-    2,
+    3,
     4,
-    186,
+    194,
     47,
+    33,
+    22,
     32,
-    21,
-    31,
     57,
     43,
-    38,
+    39,
     36,
-    40,
+    41,
     50,
     45,
     59,
     70,
     64,
-    44,
+    45,
     48,
     49
   ],
   "project": {
-    "downloads": 10496,
+    "downloads": 10563,
     "releases": 149,
     "version": "v0.75.1"
   },
