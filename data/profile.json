@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-31",
+  "generated": "2027-01-01",
   "days": [
     [
       "2025-12-28",
@@ -1844,11 +1844,16 @@
     [
       "2026-12-31",
       4,
-      9
+      91
+    ],
+    [
+      "2027-01-01",
+      5,
+      31
     ]
   ],
-  "private": 12142,
-  "total": 14834,
+  "private": 12240,
+  "total": 14947,
   "years": [
     {
       "year": 2022,
@@ -1872,11 +1877,16 @@
     },
     {
       "year": 2026,
-      "total": 14834,
+      "total": 14916,
       "active": 305
+    },
+    {
+      "year": 2027,
+      "total": 31,
+      "active": 1
     }
   ],
-  "merged": 1065,
+  "merged": 1074,
   "mergedByMonth": {
     "2026-06": 2,
     "2026-07": 72,
@@ -1884,15 +1894,15 @@
     "2026-09": 213,
     "2026-10": 218,
     "2026-11": 115,
-    "2026-12": 263
+    "2026-12": 272
   },
-  "additions": 1318657,
-  "deletions": 328142,
+  "additions": 1323656,
+  "deletions": 328766,
   "repos": [
     {
       "repo": "Moonbot-Tech/MoonTerminal",
       "stars": 23,
-      "merged": 810
+      "merged": 819
     },
     {
       "repo": "Moonbot-Tech/MoonUI",
@@ -1934,7 +1944,7 @@
     {
       "lang": "Rust",
       "color": "#dea584",
-      "merged": 992
+      "merged": 1001
     },
     {
       "lang": "JavaScript",
@@ -1963,14 +1973,14 @@
     47,
     33,
     23,
-    34,
-    59,
-    46,
-    42,
-    39,
-    41,
-    52,
+    35,
+    61,
     48,
+    43,
+    39,
+    43,
+    52,
+    49,
     61,
     74,
     66,
@@ -1979,9 +1989,9 @@
     51
   ],
   "project": {
-    "downloads": 10767,
-    "releases": 150,
-    "version": "v0.76.0"
+    "downloads": 10956,
+    "releases": 151,
+    "version": "v0.76.1"
   },
   "name": "Kyrylo"
 }
